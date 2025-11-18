@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jace Designer - Pixel Animation Studio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- GIF generation library -->
+    <script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/gif.min.js"></script> 
+    <!-- JSZip library for creating the ZIP archive -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom Styles for the Pixel Grid */
+        .pixel-grid {
+            display: grid;
+            border: 2px solid #374151;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            touch-action: none;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+            max-width: 600px;
+            margin: 0 auto;
+            background-color: #ffffff;
+            border-radius: 8px;
+            overflow: hidden;
+            flex-shrink: 0;
+        }
+        .pixel {
+            aspect-ratio: 1 / 1;
+            background-color: #ffffff;
+            transition: background-color 0.05s;
+        }
+        .pixel.no-grid {
+            border: none !important;
+        }
+        .pixel:not(.no-grid) {
+             border: 1px solid #e5e7eb;
+        }
+
+        /* Tool and Frame Styles */
+        .active-tool {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+            transform: translateY(-1px);
+            border: 2px solid #374151;
+        }
+        
+        .frame-thumbnail {
+            width: 60px;
+            height: 60px;
+            border: 3px solid transparent;
+            cursor: pointer;
+            transition: all 0.2s;
+            background-color: #ffffff;
+            flex-shrink: 0;
+        }
+        .frame-thumbnail.active-frame {
+            border-color: #f59e0b; /* Amber */
+            box-shadow: 0 0 0 2px #374151;
+        }
+        .frame-thumbnail:hover {
+            border-color: #a8a8a8;
+        }
+
+        /* Color Picker Reset */
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; border-radius: 9999px; }
+    </style>
+</head>
+<body class="bg-gray-100 flex flex-col min-h-screen font-sans p-4 sm:p-8">
+
+    <header class="text-center mb-8">
+        <h1 class="text-4xl font-extrabold text-gray-900 tracking-tight">
+            Jace Designer - Pixel Animation Studio
+        </h1>
+        <p class="text-gray-600 mt-2">Create pixel art and animate it frame by frame.</p>
+    </header>
+
+    <main class="flex-grow flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8">
+        
+        <!-- Controls Panel (LEFT SIDE) -->
+        <div id="controls" class="w-full max-w-sm lg:w-1/4 bg-white p-6 rounded-xl shadow-2xl border border-gray-200 order-1">
+            
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Color</h2>
+            <div class="mb-6 flex items-center justify-between">
+                <label for="color-picker" class="block text-sm font-medium text-gray-700">Current Color:</label>
+                <div class="flex items-center space-x-3">
+                    <input type="color" id="color-picker" value="#10b981" class="h-10 w-10 p-0 rounded-full cursor-pointer transition duration-150 ease-in-out border-4 border-gray-300 shadow-md">
+                    <span id="hex-display" class="font-mono text-sm text-gray-800 bg-gray-100 px-3 py-1 rounded-lg border border-gray-300 font-bold">#10B981</span>
+                </div>
+            </div>
+
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Drawing Tools</h2>
+            <div class="grid grid-cols-3 gap-3 mb-3">
+                <button id="pen-tool" data-tool="pen" title="Pen Tool" class="tool-button px-3 py-2 text-white bg-indigo-600 rounded-xl shadow-md hover:bg-indigo-700 transition active-tool">
+                    <i class="fas fa-pencil-alt"></i> Pen
+                </button>
+                <button id="eraser-tool" data-tool="eraser" title="Eraser Tool" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-eraser"></i> Eraser
+                </button>
+                <button id="fill-tool" data-tool="fill" title="Fill Bucket" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-fill-drip"></i> Fill
+                </button>
+                <button id="dropper-tool" data-tool="dropper" title="Color Picker" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-eye-dropper"></i> Dropper
+                </button>
+                <button id="rect-tool" data-tool="rectangle" title="Solid Rectangle Tool" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-square"></i> Rect
+                </button>
+                 <button id="line-tool" data-tool="line" title="Line Tool" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-grip-lines"></i> Line
+                </button>
+            </div>
+            
+            <!-- Drawing Tools - Row 2 (Shapes + NEW MOVE TOOL) -->
+            <div class="grid grid-cols-3 gap-3 mb-6">
+                 <button id="circle-tool" data-tool="circle" title="Solid Circle Tool (Better Geometry)" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-circle"></i> Circle
+                </button>
+                <button id="heart-tool" data-tool="heart" title="Solid Heart Tool (Better Geometry)" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-heart"></i> Heart
+                </button>
+                <button id="move-tool" data-tool="move" title="Move/Translate Frame Content" class="tool-button px-3 py-2 text-gray-700 bg-gray-200 rounded-xl shadow-md hover:bg-gray-300 transition">
+                    <i class="fas fa-arrows-alt"></i> Move
+                </button>
+            </div>
+
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Transformations</h2>
+            <div class="grid grid-cols-2 gap-3 mb-3">
+                <button id="rotate-cw" title="Rotate 90 degrees Clockwise" class="w-full flex items-center justify-center space-x-2 bg-yellow-400 text-gray-900 py-2 rounded-lg font-semibold hover:bg-yellow-500 transition shadow-md">
+                    <i class="fas fa-redo-alt"></i> Rotate
+                </button>
+                <button id="scale-up" title="Scale Up (Double Size)" class="w-full flex items-center justify-center space-x-2 bg-purple-500 text-white py-2 rounded-lg font-semibold hover:bg-purple-600 transition shadow-md">
+                    <i class="fas fa-expand"></i> Scale Up
+                </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                 <button id="reflect-x" title="Reflect Horizontally" class="w-full flex items-center justify-center space-x-2 bg-teal-500 text-white py-2 rounded-lg font-semibold hover:bg-teal-600 transition shadow-md">
+                    <i class="fas fa-arrows-alt-h"></i> Reflect X
+                </button>
+                <button id="reflect-y" title="Reflect Vertically" class="w-full flex items-center justify-center space-x-2 bg-teal-500 text-white py-2 rounded-lg font-semibold hover:bg-teal-600 transition shadow-md">
+                    <i class="fas fa-arrows-alt-v"></i> Reflect Y
+                </button>
+            </div>
+
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Animation Control</h2>
+            <div class="flex items-center justify-between space-x-3 mb-4">
+                 <div class="flex items-center space-x-2">
+                    <label for="fps-input" class="text-sm font-medium text-gray-700">FPS:</label>
+                    <input type="number" id="fps-input" value="8" min="1" max="60" class="w-16 p-1 border border-gray-300 rounded-lg text-center shadow-sm">
+                </div>
+                <div class="flex space-x-2">
+                    <button id="play-pause-btn" class="flex items-center justify-center space-x-2 bg-green-500 text-white py-2 px-3 rounded-lg font-semibold hover:bg-green-600 transition shadow-md">
+                        <i class="fas fa-play" id="play-icon"></i> <span id="play-text">Play</span>
+                    </button>
+                    <button id="stop-btn" class="flex items-center justify-center space-x-2 bg-red-500 text-white py-2 px-3 rounded-lg font-semibold hover:bg-red-600 transition shadow-md">
+                        <i class="fas fa-stop"></i> Stop
+                    </button>
+                </div>
+            </div>
+
+            <h2 class="text-xl font-bold text-gray-800 mb-4 border-b pb-2">Actions & Export</h2>
+            <div class="space-y-3">
+                <button id="clear-canvas" class="w-full flex items-center justify-center space-x-2 bg-red-500 text-white py-2 rounded-lg font-semibold hover:bg-red-600 transition shadow-md">
+                    <i class="fas fa-times-circle"></i> Clear Current Frame
+                </button>
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="export-gif" class="w-full flex items-center justify-center space-x-2 bg-purple-500 text-white py-3 rounded-lg font-bold text-sm hover:bg-purple-600 transition shadow-xl col-span-1">
+                        <i class="fas fa-gift"></i> GIF
+                    </button>
+                    <!-- Label changed for clarity regarding Illustrator compatibility -->
+                    <button id="export-svg-zip" title="Vector Frames (SVG) compatible with Adobe Illustrator" class="w-full flex items-center justify-center space-x-2 bg-blue-500 text-white py-3 rounded-lg font-bold text-sm hover:bg-blue-600 transition shadow-xl col-span-1">
+                        <i class="fas fa-file-archive"></i> Vector ZIP
+                    </button>
+                    <button id="export-json-data" class="w-full flex items-center justify-center space-x-2 bg-gray-600 text-white py-3 rounded-lg font-bold text-sm hover:bg-gray-700 transition shadow-xl col-span-1">
+                        <i class="fas fa-file-code"></i> JSON Data
+                    </button>
+                </div>
+            </div>
+
+            <p id="message-box" class="mt-4 text-sm text-center text-red-500 hidden bg-red-100 p-2 rounded-md"></p>
+        </div>
+
+        <!-- Canvas and Frame Area (CENTER/RIGHT) -->
+        <div id="canvas-area" class="w-full lg:w-3/4 order-2 flex flex-col items-center">
+            
+            <!-- Frame Timeline -->
+            <div class="w-full max-w-lg mb-6 overflow-x-auto p-2 bg-white rounded-xl shadow-inner border border-gray-300">
+                <div id="frame-timeline" class="flex space-x-3 pb-2">
+                    <!-- Frame thumbnails go here -->
+                </div>
+            </div>
+            
+            <!-- Main Drawing Canvas -->
+            <div id="canvas-container" class="w-full max-w-lg mb-6">
+                <div id="pixel-canvas" class="pixel-grid w-full aspect-square mx-auto">
+                    <!-- Pixels go here -->
+                </div>
+                 <!-- Hidden canvas for GIF generation -->
+                <canvas id="hidden-canvas" width="500" height="500" class="hidden"></canvas>
+            </div>
+            
+            <!-- Frame Actions -->
+            <div class="w-full max-w-lg flex justify-between space-x-4">
+                <button id="add-frame" class="w-1/2 flex items-center justify-center space-x-2 bg-indigo-500 text-white py-3 rounded-lg font-bold hover:bg-indigo-600 transition shadow-xl">
+                    <i class="fas fa-plus"></i> Add New Frame
+                </button>
+                 <button id="duplicate-frame" class="w-1/2 flex items-center justify-center space-x-2 bg-yellow-500 text-white py-3 rounded-lg font-bold hover:bg-yellow-600 transition shadow-xl">
+                    <i class="fas fa-copy"></i> Duplicate Frame
+                </button>
+                <button id="delete-frame" class="w-1/2 flex items-center justify-center space-x-2 bg-red-500 text-white py-3 rounded-lg font-bold hover:bg-red-600 transition shadow-xl">
+                    <i class="fas fa-trash"></i> Delete Frame
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- Font Awesome for Icons -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/js/all.min.js"></script>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            let GRID_SIZE = 16;
+            const canvas = document.getElementById('pixel-canvas');
+            const hiddenCanvas = document.getElementById('hidden-canvas');
+            const hiddenCtx = hiddenCanvas.getContext('2d');
+            const colorPicker = document.getElementById('color-picker');
+            const hexDisplay = document.getElementById('hex-display');
+            const toolButtons = document.querySelectorAll('.tool-button');
+            const clearCanvasButton = document.getElementById('clear-canvas');
+            const messageBox = document.getElementById('message-box');
+            const frameTimeline = document.getElementById('frame-timeline');
+            const addFrameButton = document.getElementById('add-frame');
+            const duplicateFrameButton = document.getElementById('duplicate-frame');
+            const deleteFrameButton = document.getElementById('delete-frame');
+            const rotateButton = document.getElementById('rotate-cw');
+            const scaleUpButton = document.getElementById('scale-up');
+            const reflectXButton = document.getElementById('reflect-x');
+            const reflectYButton = document.getElementById('reflect-y');
+            const fpsInput = document.getElementById('fps-input');
+            const playPauseBtn = document.getElementById('play-pause-btn');
+            const stopBtn = document.getElementById('stop-btn');
+            const playIcon = document.getElementById('play-icon');
+            const playText = document.getElementById('play-text');
+            const exportGifButton = document.getElementById('export-gif');
+            const exportSvgZipButton = document.getElementById('export-svg-zip'); 
+            const exportJsonDataButton = document.getElementById('export-json-data'); 
+            
+            let currentColor = colorPicker.value.toUpperCase();
+            let currentTool = 'pen'; 
+            let isDrawing = false;
+            let startPos = null; 
+            
+            let pixelMap = []; // Stores references to the actual DOM elements [y][x]
+            
+            // Animation State
+            let frames = [];
+            let currentFrameIndex = 0;
+            let fps = parseInt(fpsInput.value);
+            let animationInterval = null;
+            let isPlaying = false;
+
+
+            // --- Utility Functions ---
+
+            function showMessage(message, type = 'success') {
+                console.log(`Message: ${message} (Type: ${type})`);
+                messageBox.textContent = message;
+                messageBox.className = 'mt-4 text-sm text-center p-2 rounded-md';
+                if (type === 'error') {
+                    messageBox.classList.add('text-red-500', 'bg-red-100');
+                } else {
+                    messageBox.classList.add('text-green-500', 'bg-green-100');
+                }
+                messageBox.classList.remove('hidden');
+                setTimeout(() => {
+                    messageBox.classList.add('hidden');
+                }, 3000);
+            }
+
+            function rgbToHex(rgb) {
+                if (!rgb || rgb === 'rgba(0, 0, 0, 0)') return '#FFFFFF';
+                const match = rgb.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+                if (!match) return rgb.toUpperCase();
+                function hex(x) { return ("0" + parseInt(x).toString(16)).slice(-2); }
+                return ("#" + hex(match[1]) + hex(match[2]) + hex(match[3])).toUpperCase();
+            }
+
+            function getPixelColor(x, y) {
+                if (y < 0 || y >= GRID_SIZE || x < 0 || x >= GRID_SIZE) return '#FFFFFF';
+                return rgbToHex(window.getComputedStyle(pixelMap[y][x]).backgroundColor);
+            }
+            
+            function setPixelColor(x, y, color) {
+                 if (y < 0 || y >= GRID_SIZE || x < 0 || x >= GRID_SIZE) return;
+                 pixelMap[y][x].style.backgroundColor = color;
+            }
+
+            // --- Canvas/Frame Management ---
+            
+            // Creates an empty frame (white background)
+            function createEmptyFrameData(size) {
+                 return Array.from({ length: size }, () => Array(size).fill('#FFFFFF'));
+            }
+
+            // Gathers the current colors from the DOM into a 2D array
+            function getCanvasData() {
+                const data = [];
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    data[y] = [];
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        data[y][x] = getPixelColor(x, y); 
+                    }
+                }
+                return data;
+            }
+
+            // Applies a 2D color array data structure to the canvas DOM
+            function applyCanvasData(data) {
+                 for (let y = 0; y < GRID_SIZE; y++) {
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        if (data[y] && data[y][x] && data[y][x] !== null) {
+                            setPixelColor(x, y, data[y][x]); 
+                        } else {
+                             setPixelColor(x, y, '#FFFFFF');
+                        }
+                    }
+                }
+                // Update the thumbnail for the current frame when data changes
+                updateFrameThumbnail(currentFrameIndex, data);
+            }
+            
+            function updateFrameData(index, data) {
+                frames[index] = data;
+            }
+
+            function initializeGrid(size, colorData = null) {
+                // If we are changing the size, we must clear all frames
+                if (size !== GRID_SIZE) {
+                     frames = []; 
+                     currentFrameIndex = 0;
+                     GRID_SIZE = size;
+                }
+
+                canvas.innerHTML = ''; 
+                pixelMap = []; 
+                canvas.style.gridTemplateColumns = `repeat(${GRID_SIZE}, 1fr)`;
+
+                for (let y = 0; y < GRID_SIZE; y++) {
+                    pixelMap[y] = [];
+                    for (let x = 0; x < GRID_SIZE; x++) {
+                        const pixel = createPixel(x, y);
+                        pixelMap[y][x] = pixel;
+                    }
+                }
+                
+                if (frames.length === 0) {
+                    addFrame();
+                } else {
+                    applyCanvasData(frames[currentFrameIndex]);
+                }
+            }
+            
+            function saveCurrentFrame() {
+                updateFrameData(currentFrameIndex, getCanvasData());
+            }
+
+            function selectFrame(index) {
+                if (index < 0 || index >= frames.length) return;
+                
+                // 1. Save changes to the previously active frame
+                saveCurrentFrame();
+
+                // 2. Change the active index
+                currentFrameIndex = index;
+
+                // 3. Load data for the new frame
+                applyCanvasData(frames[currentFrameIndex]);
+                
+                // 4. Update the UI
+                document.querySelectorAll('.frame-thumbnail').forEach((thumb, i) => {
+                    thumb.classList.remove('active-frame');
+                    if (i === currentFrameIndex) {
+                        thumb.classList.add('active-frame');
+                    }
+                });
+            }
+
+            function createFrameThumbnail(index, data) {
+                const thumbWrapper = document.createElement('div');
+                thumbWrapper.className = 'flex flex-col items-center';
+                thumbWrapper.id = `frame-wrapper-${index}`;
+                
+                const thumbCanvas = document.createElement('canvas');
+                thumbCanvas.className = 'frame-thumbnail rounded-md shadow-md';
+                thumbCanvas.dataset.index = index;
+                thumbCanvas.width = GRID_SIZE;
+                thumbCanvas.height = GRID_SIZE;
+
+                const thumbCtx = thumbCanvas.getContext('2d');
+                
+                const drawThumbnail = (frameData) => {
+                    thumbCtx.clearRect(0, 0, GRID_SIZE, GRID_SIZE);
+                     for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            const color = frameData[y][x];
+                            if (color !== '#FFFFFF') {
+                                thumbCtx.fillStyle = color;
+                                thumbCtx.fillRect(x, y, 1, 1);
+                            }
+                        }
+                    }
+                };
+
+                drawThumbnail(data);
+
+                thumbCanvas.addEventListener('click', () => selectFrame(index));
+                
+                const indexLabel = document.createElement('span');
+                indexLabel.className = 'text-xs mt-1 text-gray-600 font-medium';
+                indexLabel.textContent = `Frame ${index + 1}`;
+
+                thumbWrapper.appendChild(thumbCanvas);
+                thumbWrapper.appendChild(indexLabel);
+                frameTimeline.appendChild(thumbWrapper);
+            }
+
+            function updateFrameThumbnail(index, data) {
+                const thumbCanvas = document.querySelector(`.frame-thumbnail[data-index="${index}"]`);
+                if (thumbCanvas) {
+                    const thumbCtx = thumbCanvas.getContext('2d');
+                    thumbCtx.clearRect(0, 0, GRID_SIZE, GRID_SIZE);
+                     for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            const color = data[y][x];
+                            if (color !== '#FFFFFF') {
+                                thumbCtx.fillStyle = color;
+                                thumbCtx.fillRect(x, y, 1, 1);
+                            }
+                        }
+                    }
+                }
+            }
+
+            function refreshTimeline() {
+                 frameTimeline.innerHTML = '';
+                 frames.forEach((data, index) => {
+                    createFrameThumbnail(index, data);
+                 });
+                 // Re-apply active class
+                 document.querySelector(`.frame-thumbnail[data-index="${currentFrameIndex}"]`)?.classList.add('active-frame');
+            }
+
+            function addFrame(duplicate = false) {
+                if (frames.length > 0) {
+                   saveCurrentFrame(); // Save the current frame's drawing
+                }
+
+                const newFrameData = duplicate && frames.length > 0 ? JSON.parse(JSON.stringify(frames[currentFrameIndex])) : createEmptyFrameData(GRID_SIZE);
+                frames.push(newFrameData);
+                
+                currentFrameIndex = frames.length - 1;
+                refreshTimeline();
+                applyCanvasData(newFrameData);
+                showMessage(`New frame added (Frame ${currentFrameIndex + 1})!`, 'success');
+            }
+            
+            function deleteFrame() {
+                if (frames.length <= 1) {
+                     showMessage('Cannot delete the last frame! An animation needs at least one frame.', 'error');
+                     return;
+                }
+
+                // Use a custom modal/dialog instead of window.confirm for production apps
+                if (window.confirm(`Are you sure you want to delete Frame ${currentFrameIndex + 1}?`)) {
+                    
+                    // 1. Save state (just in case)
+                    saveCurrentFrame();
+
+                    // 2. Remove the frame from the array
+                    frames.splice(currentFrameIndex, 1);
+                    
+                    // 3. Adjust the current index: If the deleted frame was the last one, go to the new last frame. Otherwise, keep the index (which now points to the next frame).
+                    if (currentFrameIndex >= frames.length) {
+                        currentFrameIndex = frames.length - 1;
+                    }
+                    
+                    // 4. Update UI and load new frame data
+                    refreshTimeline();
+                    selectFrame(currentFrameIndex); // Fix: Ensure correct frame is loaded and active class is applied
+                    showMessage(`Frame deleted. Current frame is now ${currentFrameIndex + 1}.`, 'success');
+                }
+            }
+
+
+            // --- Interaction Logic (Simplified from previous version) ---
+
+            function getInteractionTarget(e) {
+                let targetPixel = e.target.closest('.pixel');
+                
+                if (e.type.startsWith('touch')) {
+                    const touch = e.touches[0];
+                    targetPixel = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('.pixel');
+                }
+                return targetPixel;
+            }
+
+            function handleTouchMove(e) {
+                e.preventDefault();
+                continueInteraction(e);
+            }
+
+            function startInteraction(e) {
+                e.preventDefault();
+                const targetPixel = getInteractionTarget(e);
+                if (!targetPixel) return;
+                
+                const x = parseInt(targetPixel.dataset.x);
+                const y = parseInt(targetPixel.dataset.y);
+                startPos = { x, y, pixel: targetPixel };
+                isDrawing = true;
+
+                switch (currentTool) {
+                    case 'pen':
+                    case 'eraser':
+                        drawPixel(x, y, currentTool);
+                        break;
+                    case 'fill':
+                        fillTool(x, y);
+                        endInteraction(); 
+                        break;
+                    case 'dropper':
+                        dropperTool(x, y);
+                        endInteraction(); 
+                        break;
+                    case 'move':
+                    case 'rectangle':
+                    case 'line':
+                    case 'circle':
+                    case 'heart': 
+                    case 'star': 
+                        // Start tracking for shape/move
+                        break;
+                }
+            }
+
+            function continueInteraction(e) {
+                if (!isDrawing || currentTool === 'fill' || currentTool === 'dropper') return;
+                
+                const targetPixel = getInteractionTarget(e);
+                if (!targetPixel) return;
+                
+                const x = parseInt(targetPixel.dataset.x);
+                const y = parseInt(targetPixel.dataset.y);
+
+                if (currentTool === 'pen' || currentTool === 'eraser') {
+                    // Check if we are outside the starting pixel and draw
+                    if (x !== startPos.x || y !== startPos.y) {
+                        drawLine(startPos.x, startPos.y, x, y, 'simple'); // Draw line for smooth strokes
+                        startPos.x = x;
+                        startPos.y = y;
+                    } else {
+                         drawPixel(x, y, currentTool);
+                    }
+                }
+            }
+
+            function endInteraction(e) {
+                if (!isDrawing) return;
+                isDrawing = false;
+
+                let endPixel = startPos?.pixel;
+                if (e && e.target) {
+                    const finalTarget = e.target.closest('.pixel');
+                    if (finalTarget) endPixel = finalTarget;
+                }
+                if (!endPixel) return;
+
+                const endX = parseInt(endPixel.dataset.x);
+                const endY = parseInt(endPixel.dataset.y);
+                
+                // Get the coordinates for the bounding box
+                const x1 = startPos.x;
+                const y1 = startPos.y;
+                const x2 = endX;
+                const y2 = endY;
+
+                switch (currentTool) {
+                    case 'rectangle':
+                        drawShape(x1, y1, x2, y2, 'rectangle');
+                        break;
+                    case 'line':
+                        // If line is used interactively, we drew it in continueInteraction. 
+                        // This case handles a single click if needed, but the smooth drawing is done above.
+                        if (x1 !== x2 || y1 !== y2) drawLine(x1, y1, x2, y2, 'bresenham');
+                        break;
+                    case 'circle':
+                        drawCircle(x1, y1, x2, y2);
+                        break;
+                    case 'heart':
+                        drawHeart(x1, y1, x2, y2);
+                        break;
+                    case 'star':
+                        drawStar(x1, y1, x2, y2);
+                        break;
+                    case 'move':
+                        if (x1 !== x2 || y1 !== y2) {
+                            // Calculate movement vector (delta X, delta Y)
+                            moveCanvas(x2 - x1, y2 - y1);
+                            showMessage(`Frame moved by (${x2 - x1}, ${y2 - y1}) pixels!`, 'success');
+                        } else {
+                            // Single tap/click on move tool
+                             showMessage('Drag the canvas to move content.', 'error');
+                        }
+                        break;
+                }
+                startPos = null;
+                saveCurrentFrame(); // Save frame after drawing a shape/line/move
+            }
+
+            document.addEventListener('mouseup', endInteraction);
+            document.addEventListener('touchend', endInteraction);
+            document.addEventListener('touchcancel', endInteraction);
+
+
+            // --- Tool Implementations ---
+
+            function drawPixel(x, y, tool) {
+                const color = tool === 'eraser' ? '#ffffff' : currentColor;
+                setPixelColor(x, y, color);
+            }
+
+            function fillTool(startX, startY) {
+                const startColor = getPixelColor(startX, startY);
+                const targetColor = currentColor;
+
+                if (startColor === targetColor) {
+                    showMessage('The area is already that color.', 'error');
+                    return;
+                }
+
+                const queue = [[startX, startY]];
+                const directions = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+                let pixelsChanged = 0;
+
+                while (queue.length > 0) {
+                    const [x, y] = queue.shift();
+
+                    if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE) continue;
+                    if (getPixelColor(x, y) !== startColor) continue;
+                    
+                    setPixelColor(x, y, targetColor);
+                    pixelsChanged++;
+
+                    for (const [dx, dy] of directions) {
+                        queue.push([x + dx, y + dy]);
+                    }
+                }
+                showMessage(`Filled ${pixelsChanged} pixels!`, 'success');
+                saveCurrentFrame(); 
+            }
+
+            function dropperTool(x, y) {
+                const selectedHex = getPixelColor(x, y);
+                currentColor = selectedHex;
+                colorPicker.value = selectedHex;
+                hexDisplay.textContent = selectedHex;
+                selectTool('pen');
+                showMessage(`Color picked: ${selectedHex}`, 'success');
+            }
+
+            // --- Shape Drawing ---
+
+            function drawShape(x1, y1, x2, y2, type) {
+                const minX = Math.min(x1, x2);
+                const maxX = Math.max(x1, x2);
+                const minY = Math.min(y1, y2);
+                const maxY = Math.max(y1, y2);
+                const color = currentColor;
+                
+                if (type === 'rectangle') {
+                    for (let y = minY; y <= maxY; y++) {
+                        for (let x = minX; x <= maxX; x++) {
+                            setPixelColor(x, y, color);
+                        }
+                    }
+                }
+                showMessage(`${type.charAt(0).toUpperCase() + type.slice(1)} drawn!`, 'success');
+            }
+            
+            // Re-used for both Line Tool and smoothing the Pen Tool
+            function drawLine(x1, y1, x2, y2, mode = 'bresenham') {
+                const color = currentColor;
+                
+                if (mode === 'simple') {
+                    // Simple drawing for smoothing the pen stroke
+                    setPixelColor(x1, y1, color);
+                    setPixelColor(x2, y2, color);
+                    return;
+                }
+
+                // Bresenham's Line Algorithm for precision shapes
+                const dx = Math.abs(x2 - x1);
+                const dy = Math.abs(y2 - y1);
+                const sx = (x1 < x2) ? 1 : -1;
+                const sy = (y1 < y2) ? 1 : -1;
+                let err = dx - dy;
+                let x = x1;
+                let y = y1;
+
+                while(true) {
+                    setPixelColor(x, y, color); 
+                    if ((x === x2) && (y === y2)) break;
+                    const e2 = 2 * err;
+                    if (e2 > -dy) { err -= dy; x += sx; }
+                    if (e2 < dx) { err += dx; y += sy; }
+                }
+                 showMessage('Line drawn!', 'success');
+            }
+            
+            function drawCircle(x1, y1, x2, y2) {
+                const minX = Math.min(x1, x2);
+                const maxX = Math.max(x1, x2);
+                const minY = Math.min(y1, y2);
+                const maxY = Math.max(y1, y2);
+
+                const a = (maxX - minX) / 2; // X-axis radius
+                const b = (maxY - minY) / 2; // Y-axis radius
+                const h = minX + a; // Center X
+                const k = minY + b; // Center Y
+                const color = currentColor;
+                let pixelsChanged = 0;
+
+                for (let y = minY; y <= maxY; y++) {
+                    for (let x = minX; x <= maxX; x++) {
+                        // Check if the pixel center is inside the ellipse: ((x-h)^2 / a^2) + ((y-k)^2 / b^2) <= 1
+                        const x_norm = (x - h);
+                        const y_norm = (y - k);
+                        // Avoid division by zero for single pixel clicks
+                        const a_sq = a === 0 ? 1 : a * a; 
+                        const b_sq = b === 0 ? 1 : b * b;
+
+                        if ((x_norm * x_norm / a_sq) + (y_norm * y_norm / b_sq) <= 1.0) {
+                            setPixelColor(x, y, color);
+                            pixelsChanged++;
+                        }
+                    }
+                }
+                showMessage(`Circle/Ellipse drawn! ${pixelsChanged} pixels.`, 'success');
+            }
+
+            function drawHeart(x1, y1, x2, y2) {
+                const minX = Math.min(x1, x2);
+                const maxX = Math.max(x1, x2);
+                const minY = Math.min(y1, y2);
+                const maxY = Math.max(y1, y2);
+                const width = Math.max(1, maxX - minX);
+                const height = Math.max(1, maxY - minY);
+                
+                const centerX = minX + width / 2;
+                const centerY = minY + height * 0.4; // Shift center up for heart shape
+                const scale = Math.min(width, height) / 6.0; // Scale factor
+                const adjustedScale = Math.max(0.1, scale); // Ensure scale is not too small
+
+                const color = currentColor;
+                let pixelsChanged = 0;
+                
+                for (let y = minY; y <= maxY; y++) {
+                    for (let x = minX; x <= maxX; x++) {
+                        const normX = (x - centerX) / adjustedScale;
+                        const normY = (centerY - y) / adjustedScale; 
+
+                        // Implicit heart formula: (x^2 + (9/4)y^2 - 1)^3 - x^2 * (9/4)y^3 <= 0
+                        const term1 = (normX * normX + 2.25 * normY * normY - 1);
+                        const term2 = normX * normX * 2.25 * normY * normY * normY;
+                        
+                        // Check if the pixel center satisfies the heart equation
+                        if (term1 * term1 * term1 - term2 <= 0) {
+                            setPixelColor(x, y, color);
+                            pixelsChanged++;
+                        }
+                    }
+                }
+                showMessage(`Heart drawn! ${pixelsChanged} pixels.`, 'success');
+            }
+
+            function drawStar(x1, y1, x2, y2) {
+                const minX = Math.min(x1, x2);
+                const maxX = Math.max(x1, x2);
+                const minY = Math.min(y1, y2);
+                const maxY = Math.max(y1, y2);
+                const centerX = (minX + maxX) / 2;
+                const centerY = (minY + maxY) / 2;
+                const radius = Math.min(maxX - minX, maxY - minY) / 2;
+                
+                const points = [];
+                const numPoints = 5;
+                const angleStep = Math.PI * 2 / numPoints;
+                
+                for (let i = 0; i < numPoints; i++) {
+                    const angle = i * angleStep - Math.PI / 2; 
+                    points.push({
+                        x: centerX + radius * Math.cos(angle),
+                        y: centerY + radius * Math.sin(angle)
+                    });
+                }
+
+                const indices = [0, 2, 4, 1, 3, 0];
+                
+                for (let i = 0; i < indices.length - 1; i++) {
+                    const p1 = points[indices[i]];
+                    const p2 = points[indices[i+1]];
+                    drawLine(Math.round(p1.x), Math.round(p1.y), Math.round(p2.x), Math.round(p2.y), 'bresenham');
+                }
+                
+                showMessage('Star drawn (Outline)!', 'success');
+            }
+
+
+            // --- Transform/Move ---
+            
+            function applyTransform(transformFn, message) {
+                 saveCurrentFrame(); // Save current state first
+                 const currentData = frames[currentFrameIndex];
+                 const newColors = transformFn(currentData);
+                 applyCanvasData(newColors); // Apply to DOM
+                 frames[currentFrameIndex] = newColors; // Update frame data
+                 showMessage(message, 'success');
+            }
+
+            function moveCanvas(dx, dy) {
+                return applyTransform((currentData) => { // Must return the new data array for applyTransform
+                    const newColors = createEmptyFrameData(GRID_SIZE);
+                    for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            const newX = x + dx;
+                            const newY = y + dy;
+                            if (newX >= 0 && newX < GRID_SIZE && newY >= 0 && newY < GRID_SIZE) {
+                                newColors[newY][newX] = currentData[y][x];
+                            }
+                        }
+                    }
+                    return newColors;
+                }, `Canvas content shifted by (${dx}, ${dy})!`);
+            }
+
+            function rotateCanvas() {
+                 applyTransform((currentData) => {
+                    const newColors = createEmptyFrameData(GRID_SIZE);
+                    for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            // Rotation 90 degrees CW: new_x = old_y, new_y = N - 1 - old_x
+                            const newX = y;
+                            const newY = GRID_SIZE - 1 - x;
+                            newColors[newY][newX] = currentData[y][x];
+                        }
+                    }
+                    return newColors;
+                }, 'Canvas rotated 90° clockwise!');
+            }
+            
+            function reflectCanvas(axis) {
+                applyTransform((currentData) => {
+                    const newColors = createEmptyFrameData(GRID_SIZE);
+                    for (let y = 0; y < GRID_SIZE; y++) {
+                        for (let x = 0; x < GRID_SIZE; x++) {
+                            let newX = x;
+                            let newY = y;
+
+                            if (axis === 'x') {
+                                newX = GRID_SIZE - 1 - x; // Flip horizontally
+                            } else if (axis === 'y') {
+                                newY = GRID_SIZE - 1 - y; // Flip vertically
+                            }
+                            newColors[newY][newX] = currentData[y][x];
+                        }
+                    }
+                    return newColors;
+                }, `Canvas reflected across ${axis}-axis!`);
+            }
+
+
+            // --- Animation Playback ---
+
+            function startAnimation() {
+                if (frames.length < 2) {
+                    showMessage('Need at least 2 frames to animate!', 'error');
+                    return;
+                }
+                if (isPlaying) return;
+
+                isPlaying = true;
+                playIcon.className = 'fas fa-pause';
+                playText.textContent = 'Pause';
+                
+                // Save state before starting animation to prevent data loss
+                saveCurrentFrame();
+
+                const frameDuration = 1000 / fps;
+                let lastTime = performance.now();
+                let frameToDisplay = currentFrameIndex;
+
+                function loop(currentTime) {
+                    if (!isPlaying) return;
+
+                    animationInterval = requestAnimationFrame(loop);
+
+                    const elapsed = currentTime - lastTime;
+
+                    if (elapsed >= frameDuration) {
+                        lastTime = currentTime - (elapsed % frameDuration);
+
+                        frameToDisplay = (frameToDisplay + 1) % frames.length;
+                        applyCanvasData(frames[frameToDisplay]);
+                        
+                        // Also update the UI's current frame index (without saving/reloading)
+                        document.querySelectorAll('.frame-thumbnail').forEach((thumb, i) => {
+                            thumb.classList.remove('active-frame');
+                            if (i === frameToDisplay) {
+                                thumb.classList.add('active-frame');
+                            }
+                        });
+                    }
+                }
+                
+                // Temporarily detach selection listener to prevent saving during playback
+                currentFrameIndex = frameToDisplay; 
+                animationInterval = requestAnimationFrame(loop);
+                showMessage(`Playing animation at ${fps} FPS!`, 'success');
+            }
+
+            function stopAnimation() {
+                if (!isPlaying) return;
+                isPlaying = false;
+                cancelAnimationFrame(animationInterval);
+                
+                playIcon.className = 'fas fa-play';
+                playText.textContent = 'Play';
+                
+                // Return to the frame that was active before playback
+                selectFrame(currentFrameIndex);
+                showMessage('Animation stopped.', 'success');
+            }
+            
+            function toggleAnimation() {
+                if (isPlaying) {
+                    stopAnimation();
+                } else {
+                    startAnimation();
+                }
+            }
+
+
+            // --- Control Handlers ---
+
+            function createPixel(x, y) {
+                const pixel = document.createElement('div');
+                pixel.className = 'pixel no-grid';
+                pixel.dataset.x = x;
+                pixel.dataset.y = y;
+                
+                pixel.addEventListener('mousedown', startInteraction);
+                pixel.addEventListener('mouseover', continueInteraction);
+                pixel.addEventListener('touchstart', (e) => { e.preventDefault(); startInteraction(e); });
+                pixel.addEventListener('touchmove', handleTouchMove);
+                canvas.appendChild(pixel);
+                return pixel;
+            }
+
+            colorPicker.addEventListener('input', (e) => {
+                currentColor = e.target.value.toUpperCase();
+                hexDisplay.textContent = currentColor;
+                if (currentTool !== 'pen') { selectTool('pen'); }
+            });
+
+            toolButtons.forEach(button => {
+                button.addEventListener('click', () => {
+                    selectTool(button.dataset.tool);
+                });
+            });
+
+            function selectTool(toolName) {
+                currentTool = toolName;
+                toolButtons.forEach(btn => {
+                    btn.classList.remove('active-tool', 'bg-indigo-600', 'hover:bg-indigo-700', 'text-white');
+                    btn.classList.add('bg-gray-200', 'hover:bg-gray-300', 'text-gray-700');
+                    if (btn.dataset.tool === toolName) {
+                        btn.classList.add('active-tool', 'bg-indigo-600', 'hover:bg-indigo-700', 'text-white');
+                        btn.classList.remove('bg-gray-200', 'hover:bg-gray-300', 'text-gray-700');
+                    }
+                });
+                let cursorStyle = 'crosshair';
+                if (toolName === 'fill') cursorStyle = 'pointer';
+                if (toolName === 'dropper') cursorStyle = 'copy';
+                if (toolName === 'eraser') cursorStyle = 'cell';
+                if (toolName === 'move') cursorStyle = 'move'; // Updated cursor for move tool
+                canvas.style.cursor = cursorStyle;
+            }
+
+            clearCanvasButton.addEventListener('click', () => {
+                const emptyData = createEmptyFrameData(GRID_SIZE);
+                applyCanvasData(emptyData);
+                frames[currentFrameIndex] = emptyData;
+                saveCurrentFrame(); 
+                showMessage('Current frame cleared!', 'success');
+            });
+            
+            rotateButton.addEventListener('click', rotateCanvas);
+            reflectXButton.addEventListener('click', () => reflectCanvas('x'));
+            reflectYButton.addEventListener('click', () => reflectCanvas('y'));
+            scaleUpButton.addEventListener('click', () => {
+                 if (window.confirm("Scaling up will double the canvas size and will reset your frames. Continue?")) {
+                    // Reinitialize grid with doubled size, which resets frames
+                    initializeGrid(GRID_SIZE * 2);
+                    showMessage(`Canvas scaled up to ${GRID_SIZE}x${GRID_SIZE}. Frames reset.`, 'success');
+                 }
+            });
+
+            // Frame Controls
+            addFrameButton.addEventListener('click', () => addFrame(false));
+            duplicateFrameButton.addEventListener('click', () => addFrame(true));
+            deleteFrameButton.addEventListener('click', deleteFrame);
+            
+            // Animation Controls
+            fpsInput.addEventListener('change', (e) => {
+                fps = Math.max(1, Math.min(60, parseInt(e.target.value) || 8));
+                e.target.value = fps;
+                if (isPlaying) {
+                    stopAnimation();
+                    startAnimation();
+                }
+            });
+            playPauseBtn.addEventListener('click', toggleAnimation);
+            stopBtn.addEventListener('click', stopAnimation);
+
+
+            // --- Export Logic ---
+            
+            exportJsonDataButton.addEventListener('click', exportJsonData); 
+            exportGifButton.addEventListener('click', exportGif);
+            exportSvgZipButton.addEventListener('click', exportSvgZip); 
+
+            function exportJsonData() {
+                saveCurrentFrame(); // Ensure last changes are saved
+                const jsonString = JSON.stringify({ 
+                    size: GRID_SIZE, 
+                    fps: fps,
+                    frames: frames 
+                }, null, 2);
+                
+                const blob = new Blob([jsonString], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `jace-pixel-data-${GRID_SIZE}x${GRID_SIZE}.json`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+
+                showMessage('Animation data exported as JSON!', 'success');
+            }
+            
+            /**
+             * Converts a single frame's data into an SVG string.
+             * This is the format compatible with Adobe Illustrator (vector graphics).
+             */
+            function convertToSVG(frameData, size) {
+                let svgContent = '';
+                for (let y = 0; y < size; y++) {
+                    for (let x = 0; x < size; x++) {
+                        const color = frameData[y][x];
+                        if (color && color !== '#FFFFFF') {
+                            svgContent += `<rect width="1" height="1" x="${x}" y="${y}" fill="${color}"/>\n`;
+                        }
+                    }
+                }
+                
+                // Wrap content in the main SVG tag with a viewBox for scalability
+                const svgString = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">\n${svgContent}</svg>`;
+                return svgString;
+            }
+
+
+            /**
+             * Exports all frames as individual SVG files inside a single ZIP archive.
+             * Renamed the button to clarify its use for vector editing software like Illustrator.
+             */
+            async function exportSvgZip() {
+                saveCurrentFrame(); // Ensure last changes are saved
+
+                if (frames.length === 0) {
+                    showMessage('Please create at least one frame!', 'error');
+                    return;
+                }
+                
+                showMessage('Generating Vector Frames ZIP archive (for Illustrator)... please wait.', 'success');
+                
+                const zip = new JSZip();
+                const folder = zip.folder(`jace-vector-animation-${GRID_SIZE}x${GRID_SIZE}`);
+
+                // Generate SVG for each frame and add it to the zip folder
+                frames.forEach((frameData, index) => {
+                    const svgString = convertToSVG(frameData, GRID_SIZE);
+                    const fileName = `frame_${String(index + 1).padStart(3, '0')}.svg`;
+                    folder.file(fileName, svgString);
+                });
+
+                // Generate the ZIP file
+                const content = await zip.generateAsync({ type: "blob" });
+                
+                // Trigger download
+                const link = document.createElement('a');
+                link.href = URL.createObjectURL(content);
+                link.download = `jace-vector-animation-illustrator-${GRID_SIZE}x${GRID_SIZE}.zip`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(link.href);
+
+                showMessage('Vector (SVG) frames exported successfully in ZIP! Ready for Illustrator.', 'success');
+            }
+
+            
+            function exportGif() {
+                saveCurrentFrame(); // Ensure last changes are saved
+
+                if (frames.length === 0) {
+                    showMessage('Please create at least one frame!', 'error');
+                    return;
+                }
+                
+                try {
+                    const gif = new GIF({
+                        workers: 2,
+                        quality: 10,
+                        width: 500, // Fixed resolution for better output
+                        height: 500,
+                        // CRUCIAL FIX: Explicitly set the path for the worker script
+                        workerScript: 'https://cdn.jsdelivr.net/npm/gif.js@0.2.0/gif.worker.js' 
+                    });
+
+                    const delay = 1000 / fps;
+                    const pixelSize = 500 / GRID_SIZE;
+
+                    // Configure hidden canvas for high-res rendering
+                    hiddenCanvas.width = 500;
+                    hiddenCanvas.height = 500;
+
+                    showMessage('Generating GIF... please wait.', 'success');
+
+                    frames.forEach(frameData => {
+                        // Draw Frame to Hidden Canvas
+                        hiddenCtx.fillStyle = '#ffffff';
+                        hiddenCtx.fillRect(0, 0, 500, 500);
+
+                        for (let y = 0; y < GRID_SIZE; y++) {
+                            for (let x = 0; x < GRID_SIZE; x++) {
+                                const color = frameData[y][x];
+                                if (color !== '#FFFFFF') {
+                                    hiddenCtx.fillStyle = color;
+                                    hiddenCtx.fillRect(x * pixelSize, y * pixelSize, pixelSize, pixelSize);
+                                }
+                            }
+                        }
+                        // Add the canvas as an image source to the GIF
+                        gif.addFrame(hiddenCanvas, { delay: delay });
+                    });
+
+                    gif.on('finished', function(blob) {
+                        const url = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = `jace-designer-animation-${GRID_SIZE}x${GRID_SIZE}-${fps}fps.gif`;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        URL.revokeObjectURL(url);
+                        showMessage('GIF exported successfully!', 'success');
+                    });
+
+                    gif.on('progress', function(p) {
+                        showMessage(`Generating GIF... ${(p * 100).toFixed(0)}%`, 'success');
+                    });
+                    
+                    gif.on('error', function(e) {
+                         console.error("GIF Generation Error:", e);
+                         showMessage('GIF generation failed. Check the console for details.', 'error');
+                    });
+
+
+                    gif.render();
+                } catch (e) {
+                    console.error("GIF Initialization Failed:", e);
+                    showMessage('Error starting GIF export. Check console.', 'error');
+                }
+            }
+
+
+            // Initialization
+            initializeGrid(GRID_SIZE);
+            selectTool('pen'); 
+            refreshTimeline(); // Initial frame rendering
+        });
+    </script>
+</body>
+</html>
